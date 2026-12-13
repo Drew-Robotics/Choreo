@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <expected>
 #include <numeric>
 #include <ranges>
@@ -41,6 +42,39 @@
 // A `d` prefix to one of these means delta.
 
 namespace trajopt {
+
+namespace {
+
+// EXPERIMENT: voltage-limited motor model. Constants are hardcoded for one
+// robot (NEO Vortex, 5.2734375:1) and overridable from the environment; a real
+// implementation would carry them in SwerveDrivetrain.
+double env_or(const char* name, double fallback) {
+  const char* value = std::getenv(name);
+  return value != nullptr ? std::atof(value) : fallback;
+}
+
+struct MotorModel {
+  // 0 = stock, 1 = fixed rail voltage, 2 = rail sags with battery current
+  int mode = static_cast<int>(env_or("CHOREO_MOTOR_MODEL", 0));
+  // Rail voltage in mode 1; battery open-circuit voltage in mode 2
+  double rail_volts = env_or("CHOREO_RAIL_VOLTS", 12.0);
+  double battery_ohms = env_or("CHOREO_BATTERY_OHMS", 0.020);
+  // N⋅m/A at the motor
+  double Kt = env_or("CHOREO_MOTOR_KT", 0.01706);
+  double winding_ohms = env_or("CHOREO_MOTOR_OHMS", 0.0569);
+  // Motor rad/s per volt
+  double Kv = env_or("CHOREO_MOTOR_KV", 710.4188187317719 / 12.0);
+  double gearing = env_or("CHOREO_GEARING", 5.2734375);
+  // Rolling resistance per wheel as a force at the ground, N
+  double rolling_newtons = env_or("CHOREO_ROLLING_NEWTONS", 0.0);
+  // Rotor and wheel inertia per module as an equivalent mass at the ground
+  // (J/r²), kg
+  double rotor_kg = env_or("CHOREO_ROTOR_KG", 0.0);
+  // Volts held back from the rail for the follower's feedback
+  double headroom_volts = env_or("CHOREO_HEADROOM_VOLTS", 0.0);
+};
+
+}  // namespace
 
 SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
     SwervePathBuilder path_builder, int64_t handle)
@@ -221,9 +255,28 @@ SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
     }
   }
 
+  const MotorModel motor;
+  // Wheel force per amp of winding current, N/A
+  const double force_per_amp =
+      motor.Kt * motor.gearing / path.drivetrain.wheel_radius;
+  // Back-EMF per wheel ground speed, V/(m/s)
+  const double back_emf_per_speed =
+      motor.gearing / (path.drivetrain.wheel_radius * motor.Kv);
+
   for (size_t index = 0; index < samp_tot; ++index) {
     Rotation2v<double> θ_k{cosθ.at(index), sinθ.at(index)};
     Translation2v<double> v_k{vx.at(index), vy.at(index)};
+
+    // Rail voltage at this sample
+    slp::Real<double> rail = motor.rail_volts;
+    // Electrical power drawn from the rail by all modules
+    slp::Real<double> electrical_power = 0.0;
+    if (motor.mode == 2) {
+      rail = problem.real_decision_variable();
+      rail.set_value(motor.rail_volts);
+      problem.subject_to(
+          slp::bounds(0.5 * motor.rail_volts, rail, motor.rail_volts));
+    }
 
     // Solve for net force
     auto Fx_net = std::accumulate(Fx.at(index).begin(), Fx.at(index).end(),
@@ -276,6 +329,59 @@ SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
 
       // |F|₂² ≤ Fₘₐₓ²
       problem.subject_to(module_force.squared_norm() <= F_max * F_max);
+
+      if (motor.mode != 0) {
+        // The motor pushes along the wheel's rolling direction. Besides the
+        // ground force it overcomes rolling resistance and spins up its own
+        // rotor; the rotor term assumes the wheel accelerates as the chassis
+        // would under four such forces, which is exact in pure translation:
+        //
+        //   F_m = (1 + 4m_rotor/m)(F ⋅ v̂) + F_rolling
+        //
+        // The winding current is I = F_m/k_F, and it needs applied voltage
+        //
+        //   V = IR + k_e|v| ≤ V_rail
+        //
+        // Multiplied through by |v| so only the smoothed speed s ≈ |v| appears:
+        //
+        //   (F_m s)R/k_F + k_e s² ≤ V_rail s
+        //
+        // Braking (F ⋅ v < 0) only loosens it. Wheel velocity is rotated into
+        // the field frame the forces are in.
+        constexpr double eps = 1e-4;
+        auto v_wheel = v_wheel_wrt_robot.rotate_by(θ_k);
+        auto s_squared = v_wheel_wrt_robot.squared_norm() + eps;
+        auto s = slp::sqrt(s_squared);
+        // F_m s
+        auto mech_power =
+            module_force.dot(v_wheel) *
+                (1.0 + num_wheels * motor.rotor_kg / path.drivetrain.mass) +
+            motor.rolling_newtons * s;
+        problem.subject_to(mech_power * (motor.winding_ohms / force_per_amp) +
+                               back_emf_per_speed * s_squared <=
+                           (rail - motor.headroom_volts) * s);
+
+        // The current limit is on F_m, not on the ground force: F_m ≤ τₘₐₓ/r
+        if (motor.rolling_newtons != 0.0 || motor.rotor_kg != 0.0) {
+          problem.subject_to(mech_power <= wheel_max_force * s);
+        }
+
+        // P = I²R + I k_e|v|
+        electrical_power +=
+            mech_power * mech_power / s_squared *
+                (motor.winding_ohms / (force_per_amp * force_per_amp)) +
+            mech_power * (back_emf_per_speed / force_per_amp);
+      }
+    }
+
+    if (motor.mode == 2) {
+      // V_rail = V_oc − R_b I_supply and I_supply = P/V_rail (buck converter):
+      //
+      //   V_rail(V_oc − V_rail) ≥ R_b P
+      //
+      // An inequality so the solver can only under-state the rail.
+      problem.subject_to(rail * (motor.rail_volts - rail) >=
+                         motor.battery_ohms * electrical_power);
     }
 
     // Apply dynamics constraints
