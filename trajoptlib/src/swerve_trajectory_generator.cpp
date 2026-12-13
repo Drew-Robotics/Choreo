@@ -72,6 +72,10 @@ struct MotorModel {
   double rotor_kg = env_or("CHOREO_ROTOR_KG", 0.0);
   // Volts held back from the rail for the follower's feedback
   double headroom_volts = env_or("CHOREO_HEADROOM_VOLTS", 0.0);
+  // Fraction of the current limit held back for the follower. The voltage
+  // headroom above does nothing while a wheel is current-limited, which is
+  // where a launch from rest and any low-speed turn sit.
+  double current_headroom = env_or("CHOREO_CURRENT_HEADROOM", 0.0);
 };
 
 }  // namespace
@@ -317,7 +321,8 @@ SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
       // τ = r x F
       // F = τ/r
       const double wheel_max_force =
-          path.drivetrain.wheel_max_torque / path.drivetrain.wheel_radius;
+          path.drivetrain.wheel_max_torque / path.drivetrain.wheel_radius *
+          (motor.mode != 0 ? 1.0 - motor.current_headroom : 1.0);
 
       // friction = μmg
       const double normal_force_per_wheel =
