@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstddef>
 #include <expected>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -20,6 +21,38 @@
 #include "trajopt/util/symbol_exports.hpp"
 
 namespace trajopt {
+
+/// A voltage-limited model of a swerve drive motor and the battery behind it.
+/// Everything is at the wheel, after the gearing.
+struct TRAJOPT_DLLEXPORT SwerveMotorModel {
+  /// Wheel torque per amp of winding current (N−m/A).
+  double wheel_torque_per_amp;
+
+  /// Back-EMF per wheel angular velocity (V/(rad/s)).
+  double wheel_back_emf;
+
+  /// Winding resistance (Ω).
+  double winding_resistance;
+
+  /// Battery open-circuit voltage (V).
+  double battery_voltage;
+
+  /// Battery internal resistance (Ω). Zero holds the rail at the battery
+  /// voltage.
+  double battery_resistance;
+
+  /// Rolling resistance of each wheel as a force at the ground (N).
+  double rolling_force;
+
+  /// Inertia of everything the drive motor turns, at the wheel (kg−m²).
+  double drive_inertia;
+
+  /// Voltage held back from the rail for the follower's feedback (V).
+  double voltage_headroom;
+
+  /// Fraction of the maximum wheel torque held back for the follower.
+  double current_headroom;
+};
 
 /// A swerve drivetrain physical model.
 struct TRAJOPT_DLLEXPORT SwerveDrivetrain {
@@ -45,6 +78,10 @@ struct TRAJOPT_DLLEXPORT SwerveDrivetrain {
   /// system to the center of the module (m). There's usually one in each
   /// corner.
   std::vector<Translation2d> modules;
+
+  /// The motor model. Without one, each wheel has full torque at any speed up
+  /// to the maximum.
+  std::optional<SwerveMotorModel> motor_model;
 };
 
 /// The swerve drive trajectory optimization solution.

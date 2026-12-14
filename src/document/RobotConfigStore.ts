@@ -4,7 +4,13 @@ import {
   MotorCurves
 } from "../components/config/robotconfig/MotorCurves";
 import { InToM, LbsToKg, MToIn } from "../util/UnitConversions";
-import { Bumper, Expr, Module, RobotConfig } from "./schema/DocumentTypes";
+import {
+  Bumper,
+  Expr,
+  Module,
+  MotorModel,
+  RobotConfig
+} from "./schema/DocumentTypes";
 import { ExpressionStore } from "./ExpressionStore";
 
 const DEFAULT_FRAME_SIZE = InToM(28);
@@ -130,6 +136,7 @@ export const RobotConfigStore = types
     frontLeft: ModuleStore,
     backLeft: ModuleStore,
     differentialTrackWidth: ExpressionStore,
+    motorModel: types.maybe(types.frozen<MotorModel>()),
     identifier: types.identifier
   })
   .views((self) => {
@@ -152,7 +159,8 @@ export const RobotConfigStore = types
           bumper: self.bumper.serialize,
           frontLeft: self.frontLeft.serialize,
           backLeft: self.backLeft.serialize,
-          differentialTrackWidth: self.differentialTrackWidth.serialize
+          differentialTrackWidth: self.differentialTrackWidth.serialize,
+          motorModel: self.motorModel
         };
       },
       get moduleTranslations(): [
@@ -185,7 +193,8 @@ export const RobotConfigStore = types
           bumper: self.bumper.snapshot,
           frontLeft: self.frontLeft.snapshot,
           backLeft: self.backLeft.snapshot,
-          differentialTrackWidth: self.differentialTrackWidth.value
+          differentialTrackWidth: self.differentialTrackWidth.value,
+          motorModel: self.motorModel
         };
       }
     };
@@ -204,6 +213,7 @@ export const RobotConfigStore = types
         self.frontLeft.deserialize(config.frontLeft);
         self.backLeft.deserialize(config.backLeft);
         self.differentialTrackWidth.deserialize(config.differentialTrackWidth);
+        self.motorModel = config.motorModel;
       }
     };
   })

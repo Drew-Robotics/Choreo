@@ -42,6 +42,19 @@ export interface Module<T extends ExprOrNumber> {
   y: T;
 }
 
+// Plain SI numbers at the motor shaft; the GUI carries it through unedited.
+export interface MotorModel {
+  kt: number;
+  kv: number;
+  windingResistance: number;
+  batteryVoltage: number;
+  batteryResistance: number;
+  rollingForce?: number;
+  driveInertia?: number;
+  voltageHeadroom?: number;
+  currentHeadroom?: number;
+}
+
 export interface RobotConfig<T extends ExprOrNumber> {
   frontLeft: Module<T>;
   backLeft: Module<T>;
@@ -56,6 +69,7 @@ export interface RobotConfig<T extends ExprOrNumber> {
   cof: T;
   bumper: Bumper<T>;
   differentialTrackWidth: T;
+  motorModel?: MotorModel;
 }
 
 export interface CodeGenConfig {

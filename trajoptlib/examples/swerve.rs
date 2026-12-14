@@ -1,4 +1,6 @@
-use trajoptlib::{Pose2d, SwerveDrivetrain, SwerveTrajectoryGenerator, Translation2d};
+use trajoptlib::{
+    Pose2d, SwerveDrivetrain, SwerveMotorModel, SwerveTrajectoryGenerator, Translation2d,
+};
 
 fn main() {
     let drivetrain = SwerveDrivetrain {
@@ -21,6 +23,7 @@ fn main() {
             Translation2d { x: -0.6, y: 0.6 },
             Translation2d { x: -0.6, y: -0.6 },
         ],
+        motor_model: SwerveMotorModel::default(),
     };
 
     let mut generator = SwerveTrajectoryGenerator::new();

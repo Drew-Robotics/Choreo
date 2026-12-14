@@ -79,6 +79,35 @@ impl Module<f64> {
         self.x.hypot(self.y)
     }
 }
+/// A voltage-limited model of the drive motor and the battery behind it. Plain
+/// SI numbers at the motor shaft, not expressions.
+#[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct MotorModel {
+    /// motor N*m per amp
+    pub kt: f64,
+    /// motor rad/s per volt
+    pub kv: f64,
+    /// ohms
+    pub winding_resistance: f64,
+    /// open-circuit volts
+    pub battery_voltage: f64,
+    /// ohms; zero holds the rail at the battery voltage
+    pub battery_resistance: f64,
+    /// rolling resistance of each wheel as a force at the ground, N
+    #[serde(default)]
+    pub rolling_force: f64,
+    /// everything the drive motor turns, at the wheel, kg*m^2
+    #[serde(default)]
+    pub drive_inertia: f64,
+    /// volts held back for the follower's feedback
+    #[serde(default)]
+    pub voltage_headroom: f64,
+    /// fraction of tmax held back for the follower
+    #[serde(default)]
+    pub current_headroom: f64,
+}
+
 #[derive(Debug, Serialize, Deserialize, Clone, Copy, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RobotConfig<T: SnapshottableType> {
@@ -96,6 +125,9 @@ pub struct RobotConfig<T: SnapshottableType> {
     pub cof: T,
     pub bumper: Bumper<T>,
     pub differential_track_width: T,
+    /// Swerve only. Absent, each wheel has tmax at any speed up to vmax.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motor_model: Option<MotorModel>,
 }
 
 impl<T: SnapshottableType> RobotConfig<T> {
@@ -112,6 +144,7 @@ impl<T: SnapshottableType> RobotConfig<T> {
             cof: self.cof.snapshot(),
             bumper: self.bumper.snapshot(),
             differential_track_width: self.differential_track_width.snapshot(),
+            motor_model: self.motor_model,
         }
     }
 }
@@ -124,6 +157,23 @@ impl<T: SnapshottableType> RobotConfig<T> {
     }
 }
 impl RobotConfig<f64> {
+    pub fn swerve_motor_model(&self) -> trajoptlib::SwerveMotorModel {
+        match self.motor_model {
+            None => trajoptlib::SwerveMotorModel::default(),
+            Some(motor) => trajoptlib::SwerveMotorModel {
+                wheel_torque_per_amp: motor.kt * self.gearing,
+                wheel_back_emf: self.gearing / motor.kv,
+                winding_resistance: motor.winding_resistance,
+                battery_voltage: motor.battery_voltage,
+                battery_resistance: motor.battery_resistance,
+                rolling_force: motor.rolling_force,
+                drive_inertia: motor.drive_inertia,
+                voltage_headroom: motor.voltage_headroom,
+                current_headroom: motor.current_headroom,
+            },
+        }
+    }
+
     pub fn module_translations(&self) -> Vec<Translation2d> {
         // FL, BL, BR, FR
         vec![
@@ -220,6 +270,7 @@ impl Default for ProjectFile {
                     back: Expr::new("16 in", 0.4064),
                 },
                 differential_track_width: Expr::new("22 in", 0.2794 * 2.0),
+                motor_model: None,
             },
             generation_features: Vec::new(),
             codegen: CodeGenConfig {

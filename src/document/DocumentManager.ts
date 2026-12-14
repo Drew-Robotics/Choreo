@@ -169,6 +169,7 @@ function getConstructors(vars: () => IVariables): EnvConstructors {
           config.differentialTrackWidth,
           "Length"
         ),
+        motorModel: config.motorModel,
         identifier: crypto.randomUUID()
       });
     },

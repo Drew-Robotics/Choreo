@@ -26,6 +26,33 @@ mod ffi {
         heading: f64,
     }
 
+    #[derive(Debug, Default, Deserialize, Serialize, Clone)]
+    /// A voltage-limited model of a swerve drive motor and the battery
+    /// behind it. Everything is at the wheel, after the gearing. The default,
+    /// with no winding resistance, turns the model off.
+    struct SwerveMotorModel {
+        /// Wheel torque per amp of winding current (N−m/A).
+        wheel_torque_per_amp: f64,
+        /// Back-EMF per wheel angular velocity (V/(rad/s)).
+        wheel_back_emf: f64,
+        /// Winding resistance (Ω).
+        winding_resistance: f64,
+        /// Battery open-circuit voltage (V).
+        battery_voltage: f64,
+        /// Battery internal resistance (Ω). Zero holds the rail at the
+        /// battery voltage.
+        battery_resistance: f64,
+        /// Rolling resistance of each wheel as a force at the ground (N).
+        rolling_force: f64,
+        /// Inertia of everything the drive motor turns, at the wheel
+        /// (kg−m²).
+        drive_inertia: f64,
+        /// Voltage held back from the rail for the follower's feedback (V).
+        voltage_headroom: f64,
+        /// Fraction of the maximum wheel torque held back for the follower.
+        current_headroom: f64,
+    }
+
     #[derive(Debug, Deserialize, Serialize, Clone)]
     /// A swerve drivetrain physical model.
     struct SwerveDrivetrain {
@@ -45,6 +72,8 @@ mod ffi {
         /// coordinate system to the center of the module (m). There's
         /// usually one in each corner.
         modules: Vec<Translation2d>,
+        /// The motor model.
+        motor_model: SwerveMotorModel,
     }
 
     #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -1533,6 +1562,7 @@ pub use ffi::DifferentialTrajectory;
 pub use ffi::DifferentialTrajectorySample;
 pub use ffi::Pose2d;
 pub use ffi::SwerveDrivetrain;
+pub use ffi::SwerveMotorModel;
 pub use ffi::SwerveTrajectory;
 pub use ffi::SwerveTrajectorySample;
 pub use ffi::Translation2d;

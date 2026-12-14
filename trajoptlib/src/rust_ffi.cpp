@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -26,10 +27,23 @@ void SwerveTrajectoryGenerator::set_drivetrain(
     cpp_modules.emplace_back(module.x, module.y);
   }
 
+  // A model with no winding resistance is no model.
+  std::optional<trajopt::SwerveMotorModel> cpp_motor_model;
+  const auto& motor_model = drivetrain.motor_model;
+  if (motor_model.winding_resistance > 0.0) {
+    cpp_motor_model = trajopt::SwerveMotorModel{
+        motor_model.wheel_torque_per_amp, motor_model.wheel_back_emf,
+        motor_model.winding_resistance,   motor_model.battery_voltage,
+        motor_model.battery_resistance,   motor_model.rolling_force,
+        motor_model.drive_inertia,        motor_model.voltage_headroom,
+        motor_model.current_headroom};
+  }
+
   path_builder.set_drivetrain(trajopt::SwerveDrivetrain{
       drivetrain.mass, drivetrain.moi, drivetrain.wheel_radius,
       drivetrain.wheel_max_angular_velocity, drivetrain.wheel_max_torque,
-      drivetrain.wheel_cof, std::move(cpp_modules)});
+      drivetrain.wheel_cof, std::move(cpp_modules),
+      std::move(cpp_motor_model)});
 }
 
 void SwerveTrajectoryGenerator::set_bumpers(double front, double left,

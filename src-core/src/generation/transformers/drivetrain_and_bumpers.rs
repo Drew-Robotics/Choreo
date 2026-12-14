@@ -29,6 +29,7 @@ impl SwerveGenerationTransformer for DrivetrainAndBumpersSetter {
             wheel_max_torque: config.tmax * config.gearing,
             wheel_cof: config.cof,
             modules: config.module_translations(),
+            motor_model: config.swerve_motor_model(),
         };
 
         generator.set_drivetrain(&drivetrain);
