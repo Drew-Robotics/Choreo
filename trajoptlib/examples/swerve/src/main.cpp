@@ -1,6 +1,7 @@
 // Copyright (c) TrajoptLib contributors
 
 #include <numbers>
+#include <optional>
 #include <print>
 #include <utility>
 
@@ -31,7 +32,8 @@ int main() {
       // unitless
       .wheel_cof = 1.5,
       // m
-      .modules = {{+0.6, +0.6}, {+0.6, -0.6}, {-0.6, +0.6}, {-0.6, -0.6}}};
+      .modules = {{+0.6, +0.6}, {+0.6, -0.6}, {-0.6, +0.6}, {-0.6, -0.6}},
+      .motor_model = std::nullopt};
 
   // Example 1: Swerve, one meter forward motion profile
   {

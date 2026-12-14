@@ -231,8 +231,8 @@ SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
       motor ? motor->wheel_back_emf / path.drivetrain.wheel_radius : 0.0;
   // Everything the motor turns as an equivalent mass at the ground, kg
   const double reflected_mass =
-      motor ? motor->drive_inertia / (path.drivetrain.wheel_radius *
-                                      path.drivetrain.wheel_radius)
+      motor ? motor->drive_inertia /
+                  (path.drivetrain.wheel_radius * path.drivetrain.wheel_radius)
             : 0.0;
 
   for (size_t index = 0; index < samp_tot; ++index) {
@@ -330,10 +330,10 @@ SwerveTrajectoryGenerator::SwerveTrajectoryGenerator(
             module_force.dot(v_wheel) *
                 (1.0 + num_wheels * reflected_mass / path.drivetrain.mass) +
             motor->rolling_force * s;
-        problem.subject_to(
-            mech_power * (motor->winding_resistance / force_per_amp) +
-                back_emf_per_speed * s_squared <=
-            (rail - motor->voltage_headroom) * s);
+        problem.subject_to(mech_power *
+                                   (motor->winding_resistance / force_per_amp) +
+                               back_emf_per_speed * s_squared <=
+                           (rail - motor->voltage_headroom) * s);
 
         // The current limit is on F_m, not on the ground force: F_m ≤ τₘₐₓ/r
         if (motor->rolling_force != 0.0 || reflected_mass != 0.0) {
